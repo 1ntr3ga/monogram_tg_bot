@@ -1,0 +1,31 @@
+# Зависимости
+node_modules/
+
+# Сборка Next.js
+.next/
+out/
+next-env.d.ts
+
+# Секреты и окружение
+.env
+.env.*
+!.env.example
+
+# Бэкапы
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+perfume_bot/venv/
+perfume_bot/.venv/
+
+# Локальные базы
+*.db
+*.sqlite
+
+# ОС / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
