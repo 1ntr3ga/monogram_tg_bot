@@ -26,6 +26,18 @@ class EditProduct(StatesGroup):
     new_volume_price = State()  # цена для нового объёма
 
 
+class PromoCreate(StatesGroup):
+    """Создание промокода (админ)."""
+    code = State()      # код промокода
+    discount = State()  # скидка в % на всю корзину
+    max_uses = State()  # сколько всего применений
+
+
+class PromoApply(StatesGroup):
+    """Покупатель вводит промокод в корзине."""
+    code = State()
+
+
 class AdminMessage(StatesGroup):
     """Админ пишет покупателю через бота."""
     waiting = State()

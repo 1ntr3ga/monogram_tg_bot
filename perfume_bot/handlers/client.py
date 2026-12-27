@@ -1,5 +1,4 @@
 """Клиентская часть: каталог, карточка товара, добавление в корзину, поддержка."""
-from contextlib import suppress
 from html import escape
 
 from aiogram import F, Router
@@ -16,7 +15,7 @@ from keyboards import (
     products_page_kb,
     support_kb,
 )
-from utils import edit_or_send, fmt_price
+from utils import edit_or_send, fmt_price, show_screen
 
 router = Router(name="client")
 
@@ -35,7 +34,7 @@ async def catalog_view(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
 async def open_catalog(message: Message, state: FSMContext) -> None:
     await state.clear()  # выход из любого незавершённого сценария
     text, kb = await catalog_view(0)
-    await message.answer(text, reply_markup=kb)
+    await show_screen(message, text, kb)
 
 
 @router.callback_query(F.data.startswith("cat:p:"))
@@ -63,9 +62,7 @@ async def product_card(callback: CallbackQuery) -> None:
     msg = callback.message
     if product["photo_id"] and isinstance(msg, Message):
         try:
-            with suppress(TelegramAPIError):
-                await msg.delete()
-            await msg.answer_photo(product["photo_id"], caption=text, reply_markup=kb)
+            await show_screen(msg, text, kb, photo_id=product["photo_id"])
             return
         except TelegramAPIError:
             pass  # фото не отправилось — покажем текстом
@@ -81,18 +78,19 @@ async def add_to_cart(callback: CallbackQuery) -> None:
         return
     await db.add_to_cart(callback.from_user.id, variant_id)
     await callback.answer("✅ Добавлено в корзину")
-    if isinstance(callback.message, Message):
-        await callback.message.answer(
-            f"✅ <b>{escape(variant['product_name'])}</b>, {variant['volume']} мл — "
-            f"{fmt_price(variant['price'])}\nдобавлен в корзину.",
-            reply_markup=after_add_kb(),
-        )
+    await edit_or_send(
+        callback,
+        f"✅ <b>{escape(variant['product_name'])}</b>, {variant['volume']} мл — "
+        f"{fmt_price(variant['price'])}\nдобавлен в корзину.",
+        after_add_kb(),
+    )
 
 
 @router.message(F.text == BTN_SUPPORT)
 async def support(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer(
+    await show_screen(
+        message,
         "💬 Есть вопросы? Напишите нашему администратору — он поможет!",
-        reply_markup=support_kb(),
+        support_kb(),
     )

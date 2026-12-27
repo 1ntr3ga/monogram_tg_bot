@@ -94,10 +94,14 @@ def after_add_kb() -> InlineKeyboardMarkup:
 
 
 # ---------------------------------------------------------------- Корзина / заказ
-def cart_kb(items: Sequence[dict[str, Any]]) -> InlineKeyboardMarkup:
+def cart_kb(items: Sequence[dict[str, Any]], has_promo: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for i in items:
         kb.row(_btn(f"❌ {i['name']}, {i['volume']} мл", f"cart:del:{i['cart_id']}"))
+    if has_promo:
+        kb.row(_btn("❌ Убрать промокод", "cart:promo:clear"))
+    else:
+        kb.row(_btn("🏷 Применить промокод", "cart:promo:add"))
     kb.row(_btn("🗑 Очистить корзину", "cart:clear"))
     kb.row(_btn("✅ Оформить / Оплатить", "order:start"))
     kb.row(_btn("🛍 Продолжить покупки", "cat:p:0"))
@@ -129,6 +133,37 @@ def admin_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [_btn("➕ Добавить парфюм", "adm:add")],
         [_btn("✏️ Редактировать / удалить товар", "adm:list:0")],
+        [_btn("🏷 Промокоды", "promo:list:0")],
+    ])
+
+
+PROMOS_PER_PAGE = 10
+
+
+def promo_list_kb(
+    promos_page: Sequence[Any], page: int, total_pages: int
+) -> InlineKeyboardMarkup:
+    """Панель промокодов: создание, удаление по коду, пагинация, назад."""
+    kb = InlineKeyboardBuilder()
+    kb.row(_btn("➕ Создать промокод", "promo:new"))
+    for p in promos_page:
+        kb.row(_btn(f"🗑 Удалить {p['code']}", f"promo:del:{p['id']}"))
+    if total_pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(_btn("◀️", f"promo:list:{page - 1}"))
+        nav.append(_btn(f"{page + 1}/{total_pages}", "noop"))
+        if page < total_pages - 1:
+            nav.append(_btn("▶️", f"promo:list:{page + 1}"))
+        kb.row(*nav)
+    kb.row(_btn("◀️ Назад", "adm:menu"))
+    return kb.as_markup()
+
+
+def promo_delete_kb(promo_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_btn("✅ Да, удалить", f"promo:delok:{promo_id}")],
+        [_btn("◀️ Нет, назад", "promo:list:0")],
     ])
 
 
