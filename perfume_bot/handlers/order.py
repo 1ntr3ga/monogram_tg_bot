@@ -12,15 +12,7 @@ import database as db
 from config import ADMIN_IDS
 from keyboards import cancel_kb, empty_cart_kb, order_confirm_kb, write_buyer_kb
 from states import OrderStates
-from utils import (
-    apply_discount,
-    cart_total,
-    edit_or_send,
-    fmt_price,
-    format_items,
-    show_screen,
-    user_link,
-)
+from utils import apply_discount, cart_total, edit_or_send, fmt_price, format_items, user_link
 
 router = Router(name="order")
 log = logging.getLogger(__name__)
@@ -46,18 +38,14 @@ async def order_start(callback: CallbackQuery, state: FSMContext) -> None:
 async def got_address(message: Message, state: FSMContext) -> None:
     address = (message.text or "").strip()
     if len(address) < 5 or len(address) > 300:
-        await show_screen(
-            message,
-            "⚠️ Адрес слишком короткий или длинный. Введите его полностью:",
-            cancel_kb("order"),
-        )
+        await message.answer("⚠️ Адрес слишком короткий или длинный. Введите его полностью:",
+                             reply_markup=cancel_kb("order"))
         return
     await state.update_data(address=address)
     await state.set_state(OrderStates.contact)
-    await show_screen(
-        message,
+    await message.answer(
         "📞 <b>Шаг 2/2.</b> Укажите контактные данные: ФИО и номер телефона:",
-        cancel_kb("order"),
+        reply_markup=cancel_kb("order"),
     )
 
 
@@ -65,18 +53,15 @@ async def got_address(message: Message, state: FSMContext) -> None:
 async def got_contact(message: Message, state: FSMContext) -> None:
     contact = (message.text or "").strip()
     if len(contact) < 5 or len(contact) > 200:
-        await show_screen(
-            message,
-            "⚠️ Укажите ФИО и телефон (минимум 5 символов):",
-            cancel_kb("order"),
-        )
+        await message.answer("⚠️ Укажите ФИО и телефон (минимум 5 символов):",
+                             reply_markup=cancel_kb("order"))
         return
     await state.update_data(contact=contact)
 
     items = await db.get_cart(message.from_user.id)  # type: ignore[union-attr]
     if not items:
         await state.clear()
-        await show_screen(message, "🛒 Корзина пуста.", empty_cart_kb())
+        await message.answer("🛒 Корзина пуста.", reply_markup=empty_cart_kb())
         return
     data = await state.get_data()
     subtotal = cart_total(items)
@@ -100,17 +85,14 @@ async def got_contact(message: Message, state: FSMContext) -> None:
     text += f"💰 <b>Итого: {fmt_price(total)}</b>"
 
     await state.set_state(OrderStates.confirm)
-    await show_screen(message, text, order_confirm_kb())
+    await message.answer(text, reply_markup=order_confirm_kb())
 
 
 @router.message(StateFilter(OrderStates.address, OrderStates.contact, OrderStates.confirm))
 async def wrong_input(message: Message) -> None:
     """Любой неподходящий ввод на шагах оформления."""
-    await show_screen(
-        message,
-        "⚠️ Пожалуйста, отправьте текстовое сообщение или нажмите кнопку.",
-        cancel_kb("order"),
-    )
+    await message.answer("⚠️ Пожалуйста, отправьте текстовое сообщение или нажмите кнопку.",
+                         reply_markup=cancel_kb("order"))
 
 
 @router.callback_query(OrderStates.confirm, F.data == "order:confirm")

@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, Message
 from config import ADMIN_IDS
 from keyboards import cancel_kb, reply_to_admin_kb, write_buyer_kb
 from states import AdminMessage, UserReply
-from utils import relay_message, send_new_screen, show_screen, user_link
+from utils import relay_message, user_link
 
 log = logging.getLogger(__name__)
 
@@ -24,17 +24,14 @@ admin_router.callback_query.filter(F.from_user.id.in_(ADMIN_IDS))
 user_router = Router(name="messaging_user")
 
 
-def _ask_text(target_id: int) -> str:
-    return (
-        f"✍️ Напишите сообщение для покупателя <code>{target_id}</code>.\n"
-        "Можно отправить текст, фото или файл."
-    )
-
-
 async def _ask_admin_message(message: Message, state: FSMContext, target_id: int) -> None:
     await state.set_state(AdminMessage.waiting)
     await state.update_data(target_id=target_id)
-    await show_screen(message, _ask_text(target_id), cancel_kb("msg"))
+    await message.answer(
+        f"✍️ Напишите сообщение для покупателя <code>{target_id}</code>.\n"
+        "Можно отправить текст, фото или файл.",
+        reply_markup=cancel_kb("msg"),
+    )
 
 
 @admin_router.callback_query(F.data.startswith("write:"))
@@ -43,9 +40,7 @@ async def write_button(callback: CallbackQuery, state: FSMContext) -> None:
     target_id = int((callback.data or "").split(":")[1])
     await callback.answer()
     if isinstance(callback.message, Message):
-        await state.set_state(AdminMessage.waiting)
-        await state.update_data(target_id=target_id)
-        await send_new_screen(callback.message, _ask_text(target_id), cancel_kb("msg"))
+        await _ask_admin_message(callback.message, state, target_id)
 
 
 @admin_router.message(Command("msg"))
@@ -53,7 +48,7 @@ async def msg_command(message: Message, command: CommandObject, state: FSMContex
     """/msg <user_id> — то же самое, но командой."""
     arg = (command.args or "").strip()
     if not arg.isdigit():
-        await show_screen(message, "Использование: <code>/msg &lt;user_id&gt;</code>")
+        await message.answer("Использование: <code>/msg &lt;user_id&gt;</code>")
         return
     await _ask_admin_message(message, state, int(arg))
 
@@ -72,28 +67,24 @@ async def send_to_buyer(message: Message, state: FSMContext) -> None:
             reply_to_admin_kb(admin_id),
         )
     except TelegramForbiddenError:
-        await show_screen(
-            message,
-            "🚫 Пользователь заблокировал бота — сообщение не доставлено.",
-            cancel_kb("msg"),
-        )
+        await message.answer("🚫 Пользователь заблокировал бота — сообщение не доставлено.",
+                             reply_markup=cancel_kb("msg"))
         return
     except TelegramBadRequest as e:
-        await show_screen(
-            message,
+        await message.answer(
             f"⚠️ Не удалось отправить: {escape(str(e))}\n"
             "Проверьте ID или сократите сообщение, затем отправьте снова.",
-            cancel_kb("msg"),
+            reply_markup=cancel_kb("msg"),
         )
         return
     except TelegramAPIError as e:
         log.exception("Ошибка отправки покупателю")
-        await show_screen(message, f"⚠️ Ошибка Telegram: {escape(str(e))}")
+        await message.answer(f"⚠️ Ошибка Telegram: {escape(str(e))}")
         await state.clear()
         return
 
     await state.clear()
-    await show_screen(message, f"✅ Сообщение отправлено покупателю <code>{target_id}</code>.")
+    await message.answer(f"✅ Сообщение отправлено покупателю <code>{target_id}</code>.")
 
 
 # ---------------------------------------------------------------- Ответ покупателя
@@ -104,10 +95,9 @@ async def reply_button(callback: CallbackQuery, state: FSMContext) -> None:
     await state.update_data(admin_id=admin_id)
     await callback.answer()
     if isinstance(callback.message, Message):
-        await send_new_screen(
-            callback.message,
+        await callback.message.answer(
             "✍️ Напишите ваш ответ (текст, фото или файл) — я передам его администратору.",
-            cancel_kb("reply"),
+            reply_markup=cancel_kb("reply"),
         )
 
 
@@ -126,12 +116,9 @@ async def user_reply(message: Message, state: FSMContext) -> None:
         await relay_message(message.bot, message, admin_id, prefix, write_buyer_kb(user.id))  # type: ignore[arg-type]
     except TelegramAPIError as e:
         log.warning("Не удалось доставить ответ админу %s: %s", admin_id, e)
-        await show_screen(
-            message,
-            "⚠️ Не удалось доставить сообщение. Попробуйте позже или "
-            "воспользуйтесь кнопкой «Поддержка».",
-        )
+        await message.answer("⚠️ Не удалось доставить сообщение. Попробуйте позже или "
+                             "воспользуйтесь кнопкой «Поддержка».")
         await state.clear()
         return
     await state.clear()
-    await show_screen(message, "✅ Ваш ответ отправлен администратору.")
+    await message.answer("✅ Ваш ответ отправлен администратору.")

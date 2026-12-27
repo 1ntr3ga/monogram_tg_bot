@@ -6,7 +6,7 @@ from aiogram.types import CallbackQuery, Message
 
 from config import ADMIN_IDS
 from keyboards import admin_menu_kb, main_menu
-from utils import edit_or_send, show_screen
+from utils import edit_or_send
 
 router = Router(name="common")
 
@@ -15,24 +15,23 @@ router = Router(name="common")
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     name = message.from_user.first_name if message.from_user else "друг"
-    await show_screen(
-        message,
+    await message.answer(
         f"Добро пожаловать, {name}! 🌸\n"
         "Это магазин селективной парфюмерии. Выберите раздел в меню ниже.",
-        main_menu(),
+        reply_markup=main_menu(),
     )
 
 
 @router.message(Command("cancel"))
 async def cmd_cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await show_screen(message, "❌ Действие отменено.", main_menu())
+    await message.answer("❌ Действие отменено.", reply_markup=main_menu())
 
 
 @router.message(Command("admin"), ~F.from_user.id.in_(ADMIN_IDS))
 async def admin_denied(message: Message) -> None:
     """Обычным пользователям админка недоступна (для админов — см. handlers/admin.py)."""
-    await show_screen(message, "⛔ У вас нет доступа к админ-панели.")
+    await message.answer("⛔ У вас нет доступа к админ-панели.")
 
 
 @router.callback_query(F.data.startswith("cancel:"))

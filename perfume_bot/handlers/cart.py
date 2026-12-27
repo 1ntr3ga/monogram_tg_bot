@@ -9,7 +9,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 import database as db
 from keyboards import BTN_CART, cancel_kb, cart_kb, empty_cart_kb
 from states import PromoApply
-from utils import apply_discount, cart_total, edit_or_send, fmt_price, format_items, show_screen
+from utils import apply_discount, cart_total, edit_or_send, fmt_price, format_items
 
 router = Router(name="cart")
 
@@ -52,7 +52,7 @@ async def cart_view(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
 async def open_cart(message: Message, state: FSMContext) -> None:
     await state.clear()
     text, kb = await cart_view(message.from_user.id)  # type: ignore[union-attr]
-    await show_screen(message, text, kb)
+    await message.answer(text, reply_markup=kb)
 
 
 @router.callback_query(F.data == "cart:show")
@@ -88,11 +88,11 @@ async def promo_add_start(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.set_state(PromoApply.code)
     await callback.answer()
-    await edit_or_send(
-        callback,
-        "🏷 Введите промокод (например: <code>SALE15</code>):",
-        cancel_kb("cart"),
-    )
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            "🏷 Введите промокод (например: <code>SALE15</code>):",
+            reply_markup=cancel_kb("cart"),
+        )
 
 
 @router.callback_query(F.data == "cart:promo:clear")
@@ -107,25 +107,22 @@ async def promo_clear(callback: CallbackQuery) -> None:
 async def promo_code_apply(message: Message, state: FSMContext) -> None:
     code = (message.text or "").strip().upper()
     if not PROMO_INPUT_RE.match(code):
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Некорректный формат промокода. Проверьте код и введите ещё раз:",
-            cancel_kb("cart"),
+            reply_markup=cancel_kb("cart"),
         )
         return
     promo = await db.get_promo(code)
     if promo is None:
-        await show_screen(
-            message,
+        await message.answer(
             "❌ Промокод не найден. Проверьте код и введите ещё раз:",
-            cancel_kb("cart"),
+            reply_markup=cancel_kb("cart"),
         )
         return
     if not db.promo_is_active(promo):
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Этот промокод уже исчерпан — все его применения закончились. Введите другой:",
-            cancel_kb("cart"),
+            reply_markup=cancel_kb("cart"),
         )
         return
 
@@ -133,19 +130,17 @@ async def promo_code_apply(message: Message, state: FSMContext) -> None:
     await db.set_cart_promo(user_id, code)
     await state.clear()
     text, kb = await cart_view(user_id)
-    await show_screen(
-        message,
+    await message.answer(
         f"✅ Промокод <code>{escape(promo['code'])}</code> применён: "
-        f"скидка {promo['discount']}% на всю корзину.\n\n{text}",
-        kb,
+        f"скидка {promo['discount']}% на всю корзину."
     )
+    await message.answer(text, reply_markup=kb)
 
 
 @router.message(PromoApply.code)
 async def promo_code_wrong(message: Message) -> None:
     """Не текст при вводе промокода."""
-    await show_screen(
-        message,
+    await message.answer(
         "⚠️ Отправьте промокод текстом или нажмите «Отмена».",
-        cancel_kb("cart"),
+        reply_markup=cancel_kb("cart"),
     )

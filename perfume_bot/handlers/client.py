@@ -1,4 +1,5 @@
 """Клиентская часть: каталог, карточка товара, добавление в корзину, поддержка."""
+from contextlib import suppress
 from html import escape
 
 from aiogram import F, Router
@@ -15,7 +16,7 @@ from keyboards import (
     products_page_kb,
     support_kb,
 )
-from utils import edit_or_send, fmt_price, show_screen
+from utils import edit_or_send, fmt_price
 
 router = Router(name="client")
 
@@ -34,7 +35,7 @@ async def catalog_view(page: int) -> tuple[str, InlineKeyboardMarkup | None]:
 async def open_catalog(message: Message, state: FSMContext) -> None:
     await state.clear()  # выход из любого незавершённого сценария
     text, kb = await catalog_view(0)
-    await show_screen(message, text, kb)
+    await message.answer(text, reply_markup=kb)
 
 
 @router.callback_query(F.data.startswith("cat:p:"))
@@ -62,7 +63,9 @@ async def product_card(callback: CallbackQuery) -> None:
     msg = callback.message
     if product["photo_id"] and isinstance(msg, Message):
         try:
-            await show_screen(msg, text, kb, photo_id=product["photo_id"])
+            with suppress(TelegramAPIError):
+                await msg.delete()
+            await msg.answer_photo(product["photo_id"], caption=text, reply_markup=kb)
             return
         except TelegramAPIError:
             pass  # фото не отправилось — покажем текстом
@@ -89,8 +92,7 @@ async def add_to_cart(callback: CallbackQuery) -> None:
 @router.message(F.text == BTN_SUPPORT)
 async def support(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await show_screen(
-        message,
+    await message.answer(
         "💬 Есть вопросы? Напишите нашему администратору — он поможет!",
-        support_kb(),
+        reply_markup=support_kb(),
     )

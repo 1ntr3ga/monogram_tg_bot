@@ -23,7 +23,7 @@ from keyboards import (
     skip_photo_kb,
 )
 from states import AddProduct, EditProduct, PromoCreate
-from utils import edit_or_send, fmt_price, parse_positive_int, show_screen
+from utils import edit_or_send, fmt_price, parse_positive_int
 
 router = Router(name="admin")
 # Весь роутер — только для администраторов
@@ -37,7 +37,7 @@ NUM_HINT = "⚠️ Введите целое положительное числ
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await show_screen(message, "🛠 <b>Админ-панель</b>", admin_menu_kb())
+    await message.answer("🛠 <b>Админ-панель</b>", reply_markup=admin_menu_kb())
 
 
 @router.callback_query(F.data == "adm:menu")
@@ -64,37 +64,31 @@ VOLUME_PROMPT = "Шаг 4/4. Введите объём в мл (например
 async def add_name(message: Message, state: FSMContext) -> None:
     name = (message.text or "").strip()
     if not 2 <= len(name) <= 100:
-        await show_screen(
-            message, "⚠️ Название должно быть от 2 до 100 символов.", cancel_kb("admin")
-        )
+        await message.answer("⚠️ Название должно быть от 2 до 100 символов.",
+                             reply_markup=cancel_kb("admin"))
         return
     await state.update_data(name=name)
     await state.set_state(AddProduct.description)
-    await show_screen(
-        message, "Шаг 2/4. Введите описание (до 800 символов):", cancel_kb("admin")
-    )
+    await message.answer("Шаг 2/4. Введите описание (до 800 символов):", reply_markup=cancel_kb("admin"))
 
 
 @router.message(AddProduct.description, F.text)
 async def add_description(message: Message, state: FSMContext) -> None:
     desc = (message.text or "").strip()
     if not 1 <= len(desc) <= 800:
-        await show_screen(message, "⚠️ Описание: от 1 до 800 символов.", cancel_kb("admin"))
+        await message.answer("⚠️ Описание: от 1 до 800 символов.", reply_markup=cancel_kb("admin"))
         return
     await state.update_data(description=desc)
     await state.set_state(AddProduct.photo)
-    await show_screen(
-        message,
-        "Шаг 3/4. Отправьте фото товара или нажмите «Пропустить»:",
-        skip_photo_kb(),
-    )
+    await message.answer("Шаг 3/4. Отправьте фото товара или нажмите «Пропустить»:",
+                         reply_markup=skip_photo_kb())
 
 
 @router.message(AddProduct.photo, F.photo)
 async def add_photo(message: Message, state: FSMContext) -> None:
     await state.update_data(photo_id=message.photo[-1].file_id)  # type: ignore[index]
     await state.set_state(AddProduct.volume)
-    await show_screen(message, VOLUME_PROMPT, cancel_kb("admin"))
+    await message.answer(VOLUME_PROMPT, reply_markup=cancel_kb("admin"))
 
 
 @router.callback_query(AddProduct.photo, F.data == "addp:skip")
@@ -107,33 +101,27 @@ async def add_skip_photo(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(AddProduct.photo)
 async def add_photo_wrong(message: Message) -> None:
-    await show_screen(
-        message,
-        "⚠️ Отправьте именно фото или нажмите «Пропустить».",
-        skip_photo_kb(),
-    )
+    await message.answer("⚠️ Отправьте именно фото или нажмите «Пропустить».",
+                         reply_markup=skip_photo_kb())
 
 
 @router.message(AddProduct.volume, F.text)
 async def add_volume(message: Message, state: FSMContext) -> None:
     volume = parse_positive_int(message.text)
     if volume is None:
-        await show_screen(message, NUM_HINT, cancel_kb("admin"))
+        await message.answer(NUM_HINT, reply_markup=cancel_kb("admin"))
         return
     await state.update_data(cur_volume=volume)
     await state.set_state(AddProduct.price)
-    await show_screen(
-        message,
-        f"Введите цену для {volume} мл (в ₽, целое число):",
-        cancel_kb("admin"),
-    )
+    await message.answer(f"Введите цену для {volume} мл (в ₽, целое число):",
+                         reply_markup=cancel_kb("admin"))
 
 
 @router.message(AddProduct.price, F.text)
 async def add_price(message: Message, state: FSMContext) -> None:
     price = parse_positive_int(message.text)
     if price is None:
-        await show_screen(message, NUM_HINT, cancel_kb("admin"))
+        await message.answer(NUM_HINT, reply_markup=cancel_kb("admin"))
         return
     data = await state.get_data()
     volume = data["cur_volume"]
@@ -144,11 +132,8 @@ async def add_price(message: Message, state: FSMContext) -> None:
     await state.update_data(variants=variants)
     await state.set_state(AddProduct.more)
     lines = "\n".join(f"• {v} мл — {fmt_price(p)}" for v, p in variants)
-    await show_screen(
-        message,
-        f"✅ Добавлено.\n\n<b>Текущие варианты:</b>\n{lines}",
-        add_more_kb(),
-    )
+    await message.answer(f"✅ Добавлено.\n\n<b>Текущие варианты:</b>\n{lines}",
+                         reply_markup=add_more_kb())
 
 
 @router.callback_query(AddProduct.more, F.data == "addp:more")
@@ -176,7 +161,7 @@ async def add_save(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(AddProduct.more)
 async def add_more_text(message: Message) -> None:
-    await show_screen(message, "Выберите действие кнопкой ниже.", add_more_kb())
+    await message.answer("Выберите действие кнопкой ниже.", reply_markup=add_more_kb())
 
 
 # ================================================================ Редактирование / удаление
@@ -205,7 +190,7 @@ async def show_product(target: CallbackQuery | Message, product_id: int) -> None
     if isinstance(target, CallbackQuery):
         await edit_or_send(target, text, kb)
     else:
-        await show_screen(target, text, kb)
+        await target.answer(text, reply_markup=kb)
 
 
 @router.callback_query(F.data.startswith("adm:list:"))
@@ -268,17 +253,13 @@ async def var_price_start(callback: CallbackQuery, state: FSMContext) -> None:
 async def var_price_done(message: Message, state: FSMContext) -> None:
     price = parse_positive_int(message.text)
     if price is None:
-        await show_screen(message, NUM_HINT, cancel_kb("admin"))
+        await message.answer(NUM_HINT, reply_markup=cancel_kb("admin"))
         return
     data = await state.get_data()
     await db.update_variant_price(data["variant_id"], price)
     await state.clear()
-    view = await product_view(data["product_id"])
-    if view is None:
-        text, kb = "Товар не найден.", admin_menu_kb()
-    else:
-        text, kb = view
-    await show_screen(message, f"✅ Цена обновлена.\n\n{text}", kb)
+    await message.answer("✅ Цена обновлена.")
+    await show_product(message, data["product_id"])
 
 
 # ---- удаление объёма
@@ -307,28 +288,24 @@ async def var_add_start(callback: CallbackQuery, state: FSMContext) -> None:
 async def var_add_volume(message: Message, state: FSMContext) -> None:
     volume = parse_positive_int(message.text)
     if volume is None:
-        await show_screen(message, NUM_HINT, cancel_kb("admin"))
+        await message.answer(NUM_HINT, reply_markup=cancel_kb("admin"))
         return
     await state.update_data(volume=volume)
     await state.set_state(EditProduct.new_volume_price)
-    await show_screen(message, f"Введите цену для {volume} мл (в ₽):", cancel_kb("admin"))
+    await message.answer(f"Введите цену для {volume} мл (в ₽):", reply_markup=cancel_kb("admin"))
 
 
 @router.message(EditProduct.new_volume_price, F.text)
 async def var_add_price(message: Message, state: FSMContext) -> None:
     price = parse_positive_int(message.text)
     if price is None:
-        await show_screen(message, NUM_HINT, cancel_kb("admin"))
+        await message.answer(NUM_HINT, reply_markup=cancel_kb("admin"))
         return
     data = await state.get_data()
     await db.upsert_variant(data["product_id"], data["volume"], price)  # если объём есть — обновит цену
     await state.clear()
-    view = await product_view(data["product_id"])
-    if view is None:
-        text, kb = "Товар не найден.", admin_menu_kb()
-    else:
-        text, kb = view
-    await show_screen(message, f"✅ Объём сохранён.\n\n{text}", kb)
+    await message.answer("✅ Объём сохранён.")
+    await show_product(message, data["product_id"])
 
 
 # ================================================================ Промокоды
@@ -397,26 +374,23 @@ async def promo_new(callback: CallbackQuery, state: FSMContext) -> None:
 async def promo_code_entered(message: Message, state: FSMContext) -> None:
     code = (message.text or "").strip().upper()
     if not PROMO_CODE_RE.match(code):
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Код должен быть длиной 3–32 символа и состоять из букв, цифр, «-» и «_». "
             "Введите другой код:",
-            cancel_kb("admin"),
+            reply_markup=cancel_kb("admin"),
         )
         return
     if await db.get_promo(code) is not None:
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Промокод с таким кодом уже существует. Введите другой код:",
-            cancel_kb("admin"),
+            reply_markup=cancel_kb("admin"),
         )
         return
     await state.update_data(code=code)
     await state.set_state(PromoCreate.discount)
-    await show_screen(
-        message,
+    await message.answer(
         "Шаг 2/3. Введите размер скидки в процентах на всю корзину (целое число от 1 до 99):",
-        cancel_kb("admin"),
+        reply_markup=cancel_kb("admin"),
     )
 
 
@@ -424,19 +398,17 @@ async def promo_code_entered(message: Message, state: FSMContext) -> None:
 async def promo_discount_entered(message: Message, state: FSMContext) -> None:
     discount = parse_positive_int(message.text)
     if discount is None or not 1 <= discount <= 99:
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Скидка должна быть целым числом от 1 до 99 (например: <code>15</code>).",
-            cancel_kb("admin"),
+            reply_markup=cancel_kb("admin"),
         )
         return
     await state.update_data(discount=discount)
     await state.set_state(PromoCreate.max_uses)
-    await show_screen(
-        message,
+    await message.answer(
         "Шаг 3/3. Сколько всего раз можно применить этот промокод? "
         "Введите целое число (например: <code>10</code>):",
-        cancel_kb("admin"),
+        reply_markup=cancel_kb("admin"),
     )
 
 
@@ -444,39 +416,35 @@ async def promo_discount_entered(message: Message, state: FSMContext) -> None:
 async def promo_max_uses_entered(message: Message, state: FSMContext) -> None:
     max_uses = parse_positive_int(message.text)
     if max_uses is None or max_uses > MAX_PROMO_USES:
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Введите целое число применений от 1 до 1 000 000:",
-            cancel_kb("admin"),
+            reply_markup=cancel_kb("admin"),
         )
         return
     data = await state.get_data()
     created = await db.add_promo(data["code"], data["discount"], max_uses)
     await state.clear()
     if not created:
-        await show_screen(
-            message,
+        await message.answer(
             "⚠️ Такой промокод уже существует. Начните создание заново.",
-            admin_menu_kb(),
+            reply_markup=admin_menu_kb(),
         )
         return
     text, kb = await promo_panel(0)
-    await show_screen(
-        message,
+    await message.answer(
         f"✅ Промокод <code>{escape(data['code'])}</code> создан!\n"
         f"• скидка: {data['discount']}% на всю корзину\n"
         f"• применений: {max_uses}\n\n{text}",
-        kb,
+        reply_markup=kb,
     )
 
 
 @router.message(StateFilter(PromoCreate.code, PromoCreate.discount, PromoCreate.max_uses))
 async def promo_wrong_input(message: Message) -> None:
     """Не текст на шагах создания промокода."""
-    await show_screen(
-        message,
+    await message.answer(
         "⚠️ Пожалуйста, отправьте текстовое сообщение или нажмите «Отмена».",
-        cancel_kb("admin"),
+        reply_markup=cancel_kb("admin"),
     )
 
 

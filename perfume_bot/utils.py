@@ -15,98 +15,7 @@ from aiogram.types import (
 
 from config import CURRENCY
 
-# Последнее «экранное» сообщение бота в каждом чате: id сообщения, которое
-# перезаписывается (редактируется), чтобы чат не переполнялся.
-_screens: dict[int, int] = {}
-
-
-def remember_screen(chat_id: int, message_id: int) -> None:
-    """Запоминает сообщение-экран бота для чата."""
-    _screens[chat_id] = message_id
-
-
-async def _delete_message_quietly(bot: Bot, chat_id: int, message_id: int) -> None:
-    """Удаляет сообщение, игнорируя ошибки Telegram (например, старше 48 часов)."""
-    with suppress(TelegramAPIError):
-        await bot.delete_message(chat_id, message_id)
-
-
 ReplyMarkup = InlineKeyboardMarkup | ReplyKeyboardMarkup | None
-
-
-async def _edit_text_quietly(
-    bot: Bot, chat_id: int, message_id: int, text: str, reply_markup: ReplyMarkup
-) -> bool:
-    """Пытается заменить текст сообщения. True — если сообщение обновлено (или уже такое)."""
-    try:
-        await bot.edit_message_text(
-            chat_id=chat_id, message_id=message_id, text=text, reply_markup=reply_markup
-        )
-        return True
-    except TelegramBadRequest as e:
-        return "message is not modified" in str(e)
-    except TelegramAPIError:
-        return False
-
-
-async def show_screen(
-    message: Message,
-    text: str,
-    reply_markup: ReplyMarkup = None,
-    *,
-    photo_id: str | None = None,
-    keep_user_message: bool = False,
-) -> Message | None:
-    """
-    Показывает новый «экран» бота, затирая предыдущий: редактирует прошлое экранное
-    сообщение (или удаляет его и отправляет новое). Сообщение пользователя, вызвавшее
-    ответ, по умолчанию тоже удаляется, чтобы чат не засорялся.
-    """
-    bot = message.bot
-    if bot is None:
-        return None
-    chat_id = message.chat.id
-    prev_id = _screens.get(chat_id)
-    is_bot_screen = prev_id == message.message_id
-
-    if not keep_user_message and not is_bot_screen and message.from_user and not message.from_user.is_bot:
-        await _delete_message_quietly(bot, chat_id, message.message_id)
-
-    if prev_id is not None:
-        if photo_id is None and await _edit_text_quietly(bot, chat_id, prev_id, text, reply_markup):
-            return None
-        await _delete_message_quietly(bot, chat_id, prev_id)
-
-    try:
-        if photo_id:
-            sent = await bot.send_photo(chat_id, photo_id, caption=text, reply_markup=reply_markup)
-        else:
-            sent = await bot.send_message(chat_id, text, reply_markup=reply_markup)
-    except TelegramAPIError:
-        sent = await bot.send_message(chat_id, text, reply_markup=reply_markup)
-    remember_screen(chat_id, sent.message_id)
-    return sent
-
-
-async def send_new_screen(
-    message: Message,
-    text: str,
-    reply_markup: ReplyMarkup = None,
-) -> Message | None:
-    """
-    Отправляет новый экран, не трогая сообщение, на котором нажата кнопка
-    (например, уведомление о заказе), но убирает предыдущий экран бота.
-    """
-    bot = message.bot
-    if bot is None:
-        return None
-    chat_id = message.chat.id
-    prev_id = _screens.get(chat_id)
-    if prev_id is not None and prev_id != message.message_id:
-        await _delete_message_quietly(bot, chat_id, prev_id)
-    sent = await bot.send_message(chat_id, text, reply_markup=reply_markup)
-    remember_screen(chat_id, sent.message_id)
-    return sent
 
 
 def fmt_price(value: int) -> str:
@@ -168,17 +77,16 @@ async def edit_or_send(
     if msg.text:
         try:
             await msg.edit_text(text, reply_markup=reply_markup)
-            remember_screen(msg.chat.id, msg.message_id)
             return
         except TelegramBadRequest as e:
             if "message is not modified" in str(e):
-                remember_screen(msg.chat.id, msg.message_id)
                 return
         except TelegramAPIError:
             pass
-    await _delete_message_quietly(msg.bot, msg.chat.id, msg.message_id)  # type: ignore[arg-type]
-    sent = await msg.answer(text, reply_markup=reply_markup)
-    remember_screen(msg.chat.id, sent.message_id)
+    else:
+        with suppress(TelegramAPIError):
+            await msg.delete()
+    await msg.answer(text, reply_markup=reply_markup)
 
 
 async def relay_message(
