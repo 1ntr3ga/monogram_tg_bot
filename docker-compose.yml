@@ -51,6 +51,8 @@ services:
       BOT_TOKEN: ${BOT_TOKEN:?Задайте BOT_TOKEN в .env}
       ADMIN_IDS: ${ADMIN_IDS:-}
       SUPPORT_USERNAME: ${SUPPORT_USERNAME:-}
+      REQUIRED_CHANNEL_ID: ${REQUIRED_CHANNEL_ID:-}
+      REQUIRED_CHANNEL_URL: ${REQUIRED_CHANNEL_URL:-}
       DB_PATH: /data/perfume_shop.db
     volumes:
       - bot_data:/data

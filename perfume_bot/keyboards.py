@@ -10,7 +10,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from config import ITEMS_PER_PAGE, SUPPORT_USERNAME
+from config import ITEMS_PER_PAGE, REQUIRED_CHANNEL_ID, REQUIRED_CHANNEL_URL, SUPPORT_USERNAME
 from utils import fmt_price
 
 # Тексты кнопок главного меню (используются и в обработчиках)
@@ -42,6 +42,25 @@ def support_kb() -> InlineKeyboardMarkup:
             text="✉️ Написать в поддержку", url=f"https://t.me/{SUPPORT_USERNAME}"
         )]]
     )
+
+
+def channel_url() -> str:
+    """Ссылка на обязательный канал (для кнопки «Подписаться»)."""
+    if REQUIRED_CHANNEL_URL:
+        return REQUIRED_CHANNEL_URL
+    if REQUIRED_CHANNEL_ID.startswith("@"):
+        return f"https://t.me/{REQUIRED_CHANNEL_ID[1:]}"
+    return ""
+
+
+def subscribe_kb() -> InlineKeyboardMarkup:
+    """Кнопки «Подписаться на канал» и «Я подписался»."""
+    kb = InlineKeyboardBuilder()
+    url = channel_url()
+    if url:
+        kb.row(InlineKeyboardButton(text="📢 Подписаться на канал", url=url))
+    kb.row(_btn("✅ Я подписался", "sub:check"))
+    return kb.as_markup()
 
 
 # ---------------------------------------------------------------- Списки с пагинацией

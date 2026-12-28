@@ -11,6 +11,7 @@ from aiogram.types import BotCommand
 import config
 from database import init_db
 from handlers import get_routers
+from middlewares import SubscriptionMiddleware
 
 
 async def main() -> None:
@@ -27,6 +28,13 @@ async def main() -> None:
     dp = Dispatcher(storage=MemoryStorage())
     for router in get_routers():
         dp.include_router(router)
+
+    # Обязательная подписка на канал (если REQUIRED_CHANNEL_ID задан)
+    if config.REQUIRED_CHANNEL_ID:
+        gate = SubscriptionMiddleware()
+        dp.message.outer_middleware(gate)
+        dp.callback_query.outer_middleware(gate)
+        logging.info("Проверка подписки на канал %s включена", config.REQUIRED_CHANNEL_ID)
 
     await bot.set_my_commands([
         BotCommand(command="start", description="Главное меню"),
